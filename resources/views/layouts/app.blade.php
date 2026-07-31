@@ -17,9 +17,17 @@
                 @if(auth()->user()->isAdmin())
                     <a class="nav-link" href="{{ route('categories.index') }}">Catégories</a>
                     <a class="nav-link" href="{{ route('users.index') }}">Utilisateurs</a>
+                    <a class="nav-link" href="{{ route('activity-logs.index') }}">Journal</a>
                 @endif
             </div>
             <div class="d-flex align-items-center">
+                <a href="{{ route('notifications.index') }}" class="text-light me-3 text-decoration-none">
+                    🔔
+                    @php $unread = auth()->user()->unreadNotifications->count(); @endphp
+                    @if($unread > 0)
+                        <span class="badge bg-danger">{{ $unread }}</span>
+                    @endif
+                </a>
                 <span class="text-light me-3">{{ auth()->user()->name }}</span>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf

@@ -13,7 +13,8 @@ class DocumentPolicy
      */
     public function update(User $user, Document $document): bool
     {
-        return $user->id === $document->user_id;
+      
+        return $user->id === $document->user_id || $user->isAdmin();
     }
 
     public function delete(User $user, Document $document): bool

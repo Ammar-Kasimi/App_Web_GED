@@ -29,17 +29,53 @@
     </div>
 
     <div class="col-md-3">
+        <select name="mime_type" class="form-select">
+            <option value="">Tous les types</option>
+            @foreach($mimeTypes as $type)
+                <option value="{{ $type }}" @selected(request('mime_type') == $type)>
+                    {{ $type }}
+                </option>
+            @endforeach
+        </select>
+    </div>
+
+    {{-- Keep the current sort when submitting a new search --}}
+    <input type="hidden" name="sort" value="{{ request('sort', 'latest') }}">
+
+    <div class="col-md-3">
         <button class="btn btn-outline-primary">Rechercher</button>
         <a href="{{ route('documents.index') }}" class="btn btn-outline-secondary">Réinitialiser</a>
     </div>
 </form>
 
+<div class="mb-3">
+    <a href="{{ route('documents.export.excel', request()->query()) }}" class="btn btn-success btn-sm">Exporter en Excel (CSV)</a>
+    <a href="{{ route('documents.export.pdf', request()->query()) }}" class="btn btn-danger btn-sm">Exporter en PDF</a>
+</div>
+
+@php
+    // Helper to build a sort link that keeps the current filters
+    $sortLink = function ($sortValue) {
+        return route('documents.index', array_merge(request()->query(), ['sort' => $sortValue]));
+    };
+@endphp
+
 <table class="table table-bordered">
     <thead>
         <tr>
-            <th>Titre</th>
+            <th>
+                Titre
+                <a href="{{ $sortLink('title_asc') }}" title="A → Z">↑</a>
+                <a href="{{ $sortLink('title_desc') }}" title="Z → A">↓</a>
+            </th>
             <th>Catégorie</th>
             <th>Auteur</th>
+            <th>Type</th>
+            <th>
+                Taille
+                <a href="{{ $sortLink('size_asc') }}" title="Plus petit d'abord">↑</a>
+                <a href="{{ $sortLink('size_desc') }}" title="Plus grand d'abord">↓</a>
+            </th>
             <th>Date</th>
             <th>Actions</th>
         </tr>
@@ -50,6 +86,8 @@
                 <td>{{ $document->title }}</td>
                 <td>{{ $document->category->name }}</td>
                 <td>{{ $document->user->name }}</td>
+                <td>{{ $document->mime_type }}</td>
+                <td>{{ number_format($document->file_size / 1024, 2) }} KB</td>
                 <td>{{ $document->created_at->format('d/m/Y') }}</td>
                 <td>
                     <a href="{{ route('documents.show', $document) }}" class="btn btn-sm btn-info">Voir</a>

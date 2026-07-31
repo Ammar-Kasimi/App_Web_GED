@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Category;
 use Illuminate\Http\Request;
 
@@ -29,7 +30,9 @@ class CategoryController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        Category::create($data);
+        $category = Category::create($data);
+
+        ActivityLog::log('category_created', 'a créé la catégorie "' . $category->name . '"');
 
         return redirect()->route('categories.index')->with('success', 'Catégorie créée.');
     }
@@ -48,12 +51,18 @@ class CategoryController extends Controller
 
         $category->update($data);
 
+        ActivityLog::log('category_updated', 'a modifié la catégorie "' . $category->name . '"');
+
         return redirect()->route('categories.index')->with('success', 'Catégorie modifiée.');
     }
 
     public function destroy(Category $category)
     {
+        $name = $category->name;
+
         $category->delete();
+
+        ActivityLog::log('category_deleted', 'a supprimé la catégorie "' . $name . '"');
 
         return redirect()->route('categories.index')->with('success', 'Catégorie supprimée.');
     }

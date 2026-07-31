@@ -4,8 +4,8 @@ namespace App\Providers;
 
 use App\Models\Document;
 use App\Policies\DocumentPolicy;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +22,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-       Gate::policy(Document::class, DocumentPolicy::class);
+        Gate::policy(Document::class, DocumentPolicy::class);
     }
 }

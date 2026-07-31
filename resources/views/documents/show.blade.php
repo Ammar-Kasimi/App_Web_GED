@@ -28,6 +28,20 @@
     </tr>
 </table>
 
+@php
+    $isImage = in_array($document->mime_type, ['image/png', 'image/jpeg', 'image/jpg']);
+    $isPdf = $document->mime_type === 'application/pdf';
+@endphp
+
+@if($isImage)
+    <div class="mb-3">
+        <img src="{{ route('documents.preview', $document) }}" alt="{{ $document->title }}" class="img-fluid" style="max-height: 500px;">
+    </div>
+@endif
+
+@if($isPdf)
+    <a href="{{ route('documents.preview', $document) }}" target="_blank" class="btn btn-info">Aperçu</a>
+@endif
 <a href="{{ route('documents.download', $document) }}" class="btn btn-primary">Télécharger</a>
 <a href="{{ route('documents.index') }}" class="btn btn-secondary">Retour</a>
 @endsection

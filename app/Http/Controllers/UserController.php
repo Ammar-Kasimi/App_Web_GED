@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +41,8 @@ class UserController extends Controller
             return back()->withErrors(['role' => 'Vous ne pouvez pas retirer votre propre rôle admin.']);
         }
 
+        $roleChanged = $user->role !== $data['role'];
+
         $user->name = $data['name'];
         $user->email = $data['email'];
         $user->role = $data['role'];
@@ -49,6 +52,12 @@ class UserController extends Controller
         }
 
         $user->save();
+
+        if ($roleChanged) {
+            ActivityLog::log('user_role_changed', 'a changé le rôle de "' . $user->name . '" en ' . $user->role);
+        } else {
+            ActivityLog::log('user_updated', 'a modifié le compte de "' . $user->name . '"');
+        }
 
         return redirect()->route('users.index')->with('success', 'Utilisateur modifié.');
     }
@@ -60,7 +69,11 @@ class UserController extends Controller
             return back()->withErrors(['error' => 'Vous ne pouvez pas supprimer votre propre compte.']);
         }
 
+        $name = $user->name;
+
         $user->delete();
+
+        ActivityLog::log('user_deleted', 'a supprimé l\'utilisateur "' . $name . '"');
 
         return redirect()->route('users.index')->with('success', 'Utilisateur supprimé.');
     }

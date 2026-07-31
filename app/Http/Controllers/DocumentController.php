@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Category;
 use App\Models\Document;
+use App\Notifications\DocumentActionNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -33,10 +35,37 @@ class DocumentController extends Controller
             });
         }
 
-        $documents = $query->latest()->get();
+        // Filter by file type (mime_type)
+        if ($request->filled('mime_type')) {
+            $query->where('mime_type', $request->mime_type);
+        }
+
+        // Sorting
+        $sort = $request->get('sort', 'latest'); // default: newest first
+        switch ($sort) {
+            case 'title_asc':
+                $query->orderBy('title', 'asc');
+                break;
+            case 'title_desc':
+                $query->orderBy('title', 'desc');
+                break;
+            case 'size_asc':
+                $query->orderBy('file_size', 'asc');
+                break;
+            case 'size_desc':
+                $query->orderBy('file_size', 'desc');
+                break;
+            default:
+                $query->latest();
+        }
+
+        $documents = $query->get();
         $categories = Category::all();
 
-        return view('documents.index', compact('documents', 'categories'));
+        // Distinct file types currently in the database, for the filter dropdown
+        $mimeTypes = Document::select('mime_type')->distinct()->pluck('mime_type');
+
+        return view('documents.index', compact('documents', 'categories', 'mimeTypes'));
     }
 
     public function create()
@@ -57,7 +86,7 @@ class DocumentController extends Controller
         $uploadedFile = $request->file('file');
         $path = $uploadedFile->store('documents'); // stored in storage/app/documents
 
-        Document::create([
+        $document = Document::create([
             'title' => $data['title'],
             'category_id' => $data['category_id'],
             'user_id' => Auth::id(),
@@ -67,12 +96,29 @@ class DocumentController extends Controller
             'file_size' => $uploadedFile->getSize(),
         ]);
 
+        ActivityLog::log('document_created', 'a ajouté le document "' . $document->title . '"');
+
         return redirect()->route('documents.index')->with('success', 'Document ajouté.');
     }
 
     public function show(Document $document)
     {
         return view('documents.show', compact('document'));
+    }
+
+    // Preview a PDF or image inline in the browser instead of downloading it
+    public function preview(Document $document)
+    {
+        $previewableTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+
+        if (!in_array($document->mime_type, $previewableTypes)) {
+            abort(404, 'Aperçu disponible uniquement pour les PDF et les images.');
+        }
+
+        return Storage::response($document->file_path, $document->original_name, [
+            'Content-Type' => $document->mime_type,
+            'Content-Disposition' => 'inline; filename="' . $document->original_name . '"',
+        ]);
     }
 
     public function edit(Document $document)
@@ -107,6 +153,15 @@ class DocumentController extends Controller
 
         $document->update($data);
 
+        ActivityLog::log('document_updated', 'a modifié le document "' . $document->title . '"');
+
+        // Notify the owner if an admin edited someone else's document
+        if (Auth::id() !== $document->user_id) {
+            $document->user->notify(new DocumentActionNotification(
+                Auth::user()->name . ' a modifié votre document "' . $document->title . '"'
+            ));
+        }
+
         return redirect()->route('documents.index')->with('success', 'Document modifié.');
     }
 
@@ -114,8 +169,20 @@ class DocumentController extends Controller
     {
         Gate::authorize('delete', $document);
 
+        $title = $document->title;
+        $owner = $document->user;
+        $wasDeletedByOther = Auth::id() !== $document->user_id;
+
         Storage::delete($document->file_path);
         $document->delete();
+
+        ActivityLog::log('document_deleted', 'a supprimé le document "' . $title . '"');
+
+        if ($wasDeletedByOther) {
+            $owner->notify(new DocumentActionNotification(
+                Auth::user()->name . ' a supprimé votre document "' . $title . '"'
+            ));
+        }
 
         return redirect()->route('documents.index')->with('success', 'Document supprimé.');
     }
@@ -123,5 +190,81 @@ class DocumentController extends Controller
     public function download(Document $document)
     {
         return Storage::download($document->file_path, $document->original_name);
+    }
+
+    // Export the (filtered) document list as a CSV file - opens directly in Excel
+    public function exportExcel(Request $request)
+    {
+        $query = Document::with(['category', 'user']);
+
+        if ($request->filled('title')) {
+            $query->where('title', 'like', '%' . $request->title . '%');
+        }
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+        if ($request->filled('author')) {
+            $query->whereHas('user', function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->author . '%');
+            });
+        }
+        if ($request->filled('mime_type')) {
+            $query->where('mime_type', $request->mime_type);
+        }
+
+        $documents = $query->latest()->get();
+
+        $callback = function () use ($documents) {
+            $file = fopen('php://output', 'w');
+
+            // En-têtes des colonnes
+            fputcsv($file, ['Titre', 'Catégorie', 'Auteur', 'Type', 'Taille (KB)', 'Date d\'ajout']);
+
+            foreach ($documents as $doc) {
+                fputcsv($file, [
+                    $doc->title,
+                    $doc->category->name,
+                    $doc->user->name,
+                    $doc->mime_type,
+                    number_format($doc->file_size / 1024, 2),
+                    $doc->created_at->format('d/m/Y H:i'),
+                ]);
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="documents.csv"',
+        ]);
+    }
+
+    // Export the (filtered) document list as a PDF report
+    // Requires: sail composer require barryvdh/laravel-dompdf
+    public function exportPdf(Request $request)
+    {
+        $query = Document::with(['category', 'user']);
+
+        if ($request->filled('title')) {
+            $query->where('title', 'like', '%' . $request->title . '%');
+        }
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+        if ($request->filled('author')) {
+            $query->whereHas('user', function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->author . '%');
+            });
+        }
+        if ($request->filled('mime_type')) {
+            $query->where('mime_type', $request->mime_type);
+        }
+
+        $documents = $query->latest()->get();
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('documents.export-pdf', compact('documents'));
+
+        return $pdf->download('documents.pdf');
     }
 }
