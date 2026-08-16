@@ -24,7 +24,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview');
     Route::get('/documents-export/excel', [DocumentController::class, 'exportExcel'])->name('documents.export.excel');
     Route::get('/documents-export/pdf', [DocumentController::class, 'exportPdf'])->name('documents.export.pdf');
-    
+
+    // Favorites
+    Route::post('/documents/{document}/favorite', [DocumentController::class, 'toggleFavorite'])->name('documents.favorite.toggle');
+
+    // Version history
+    Route::get('/documents/{document}/versions', [DocumentController::class, 'versions'])->name('documents.versions');
+    Route::get('/document-versions/{version}/download', [DocumentController::class, 'downloadVersion'])->name('document-versions.download');
+
     // Notifications - available to any logged in user
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
 });

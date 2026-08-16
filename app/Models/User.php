@@ -39,4 +39,8 @@ class User extends Authenticatable
     {
         return $this->role == 'admin';
     }
+    public function favoriteDocuments()
+{
+    return $this->belongsToMany(Document::class, 'favorites')->withTimestamps();
+}
 }

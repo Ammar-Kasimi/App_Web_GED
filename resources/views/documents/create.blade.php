@@ -29,6 +29,14 @@
         <small class="text-muted">PDF, Word, Excel ou image, 10 Mo max.</small>
     </div>
 
+    <div class="mb-3 form-check">
+        <input type="checkbox" name="is_public" value="1" class="form-check-input" id="is_public" checked>
+        <label class="form-check-label" for="is_public">
+            Document public (visible par tous les utilisateurs)
+        </label>
+        <small class="d-block text-muted">Décochez pour garder ce document privé (visible uniquement par vous et les administrateurs).</small>
+    </div>
+
     <button type="submit" class="btn btn-primary">Ajouter</button>
     <a href="{{ route('documents.index') }}" class="btn btn-secondary">Annuler</a>
 </form>

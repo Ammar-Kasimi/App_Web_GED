@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Category;
 use App\Models\Document;
+use App\Models\DocumentVersion;
 use App\Notifications\DocumentActionNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,14 @@ class DocumentController extends Controller
     public function index(Request $request)
     {
         $query = Document::with(['category', 'user']);
+
+        // Visibility: non-admins only see public documents + their own private ones
+        if (!Auth::user()->isAdmin()) {
+            $query->where(function ($q) {
+                $q->where('is_public', true)
+                  ->orWhere('user_id', Auth::id());
+            });
+        }
 
         // Search by title
         if ($request->filled('title')) {
@@ -38,6 +47,13 @@ class DocumentController extends Controller
         // Filter by file type (mime_type)
         if ($request->filled('mime_type')) {
             $query->where('mime_type', $request->mime_type);
+        }
+
+        // Filter: favorites only
+        if ($request->boolean('favorites')) {
+            $query->whereHas('favoritedBy', function ($q) {
+                $q->where('users.id', Auth::id());
+            });
         }
 
         // Sorting
@@ -65,7 +81,10 @@ class DocumentController extends Controller
         // Distinct file types currently in the database, for the filter dropdown
         $mimeTypes = Document::select('mime_type')->distinct()->pluck('mime_type');
 
-        return view('documents.index', compact('documents', 'categories', 'mimeTypes'));
+        // IDs of documents the current user has favorited, for the star icon state
+        $favoriteIds = Auth::user()->favoriteDocuments()->pluck('documents.id')->toArray();
+
+        return view('documents.index', compact('documents', 'categories', 'mimeTypes', 'favoriteIds'));
     }
 
     public function create()
@@ -94,6 +113,7 @@ class DocumentController extends Controller
             'original_name' => $uploadedFile->getClientOriginalName(),
             'mime_type' => $uploadedFile->getMimeType(),
             'file_size' => $uploadedFile->getSize(),
+            'is_public' => $request->boolean('is_public', true),
         ]);
 
         ActivityLog::log('document_created', 'a ajouté le document "' . $document->title . '"');
@@ -103,12 +123,16 @@ class DocumentController extends Controller
 
     public function show(Document $document)
     {
+        Gate::authorize('view', $document);
+
         return view('documents.show', compact('document'));
     }
 
     // Preview a PDF or image inline in the browser instead of downloading it
     public function preview(Document $document)
     {
+        Gate::authorize('view', $document);
+
         $previewableTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
 
         if (!in_array($document->mime_type, $previewableTypes)) {
@@ -140,9 +164,23 @@ class DocumentController extends Controller
             'file' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg|max:10240',
         ]);
 
-        // If a new file was uploaded, replace the old one
+        $data['is_public'] = $request->boolean('is_public');
+
+        // If a new file was uploaded, archive the current file as a version, then replace it
         if ($request->hasFile('file')) {
-            Storage::delete($document->file_path);
+            $nextVersion = $document->versions()->max('version_number') + 1;
+
+            DocumentVersion::create([
+                'document_id' => $document->id,
+                'edited_by' => Auth::id(),
+                'version_number' => $nextVersion,
+                'file_path' => $document->file_path,
+                'original_name' => $document->original_name,
+                'mime_type' => $document->mime_type,
+                'file_size' => $document->file_size,
+            ]);
+
+            // Note: the old file itself is kept on disk (not deleted) so old versions stay downloadable
 
             $uploadedFile = $request->file('file');
             $data['file_path'] = $uploadedFile->store('documents');
@@ -173,8 +211,13 @@ class DocumentController extends Controller
         $owner = $document->user;
         $wasDeletedByOther = Auth::id() !== $document->user_id;
 
+        // Delete the current file and every archived version's file too
         Storage::delete($document->file_path);
-        $document->delete();
+        foreach ($document->versions as $version) {
+            Storage::delete($version->file_path);
+        }
+
+        $document->delete(); // cascades: deletes versions + favorites rows automatically
 
         ActivityLog::log('document_deleted', 'a supprimé le document "' . $title . '"');
 
@@ -189,13 +232,53 @@ class DocumentController extends Controller
 
     public function download(Document $document)
     {
+        Gate::authorize('view', $document);
+
         return Storage::download($document->file_path, $document->original_name);
+    }
+
+    // Toggle favorite on/off for the current user
+    public function toggleFavorite(Document $document)
+    {
+        Gate::authorize('view', $document);
+
+        $user = Auth::user();
+
+        if ($user->favoriteDocuments()->where('documents.id', $document->id)->exists()) {
+            $user->favoriteDocuments()->detach($document->id);
+        } else {
+            $user->favoriteDocuments()->attach($document->id);
+        }
+
+        return back();
+    }
+
+    // List a document's past versions
+    public function versions(Document $document)
+    {
+        Gate::authorize('update', $document);
+
+        return view('documents.versions', compact('document'));
+    }
+
+    // Download one specific old version
+    public function downloadVersion(DocumentVersion $version)
+    {
+        Gate::authorize('update', $version->document);
+
+        return Storage::download($version->file_path, $version->original_name);
     }
 
     // Export the (filtered) document list as a CSV file - opens directly in Excel
     public function exportExcel(Request $request)
     {
         $query = Document::with(['category', 'user']);
+
+        if (!Auth::user()->isAdmin()) {
+            $query->where(function ($q) {
+                $q->where('is_public', true)->orWhere('user_id', Auth::id());
+            });
+        }
 
         if ($request->filled('title')) {
             $query->where('title', 'like', '%' . $request->title . '%');
@@ -218,7 +301,7 @@ class DocumentController extends Controller
             $file = fopen('php://output', 'w');
 
             // En-têtes des colonnes
-            fputcsv($file, ['Titre', 'Catégorie', 'Auteur', 'Type', 'Taille (KB)', 'Date d\'ajout']);
+            fputcsv($file, ['Titre', 'Catégorie', 'Auteur', 'Type', 'Taille (KB)', 'Visibilité', 'Date d\'ajout']);
 
             foreach ($documents as $doc) {
                 fputcsv($file, [
@@ -227,6 +310,7 @@ class DocumentController extends Controller
                     $doc->user->name,
                     $doc->mime_type,
                     number_format($doc->file_size / 1024, 2),
+                    $doc->is_public ? 'Public' : 'Privé',
                     $doc->created_at->format('d/m/Y H:i'),
                 ]);
             }
@@ -245,6 +329,12 @@ class DocumentController extends Controller
     public function exportPdf(Request $request)
     {
         $query = Document::with(['category', 'user']);
+
+        if (!Auth::user()->isAdmin()) {
+            $query->where(function ($q) {
+                $q->where('is_public', true)->orWhere('user_id', Auth::id());
+            });
+        }
 
         if ($request->filled('title')) {
             $query->where('title', 'like', '%' . $request->title . '%');

@@ -39,10 +39,15 @@
         </select>
     </div>
 
+    <div class="col-md-3 form-check mt-2">
+        <input type="checkbox" name="favorites" value="1" class="form-check-input" id="favorites" @checked(request('favorites'))>
+        <label class="form-check-label" for="favorites">Mes favoris uniquement</label>
+    </div>
+
     {{-- Keep the current sort when submitting a new search --}}
     <input type="hidden" name="sort" value="{{ request('sort', 'latest') }}">
 
-    <div class="col-md-3">
+    <div class="col-md-3 mt-2">
         <button class="btn btn-outline-primary">Rechercher</button>
         <a href="{{ route('documents.index') }}" class="btn btn-outline-secondary">Réinitialiser</a>
     </div>
@@ -63,6 +68,7 @@
 <table class="table table-bordered">
     <thead>
         <tr>
+            <th></th>
             <th>
                 Titre
                 <a href="{{ $sortLink('title_asc') }}" title="A → Z">↑</a>
@@ -76,6 +82,7 @@
                 <a href="{{ $sortLink('size_asc') }}" title="Plus petit d'abord">↑</a>
                 <a href="{{ $sortLink('size_desc') }}" title="Plus grand d'abord">↓</a>
             </th>
+            <th>Visibilité</th>
             <th>Date</th>
             <th>Actions</th>
         </tr>
@@ -83,11 +90,24 @@
     <tbody>
         @foreach($documents as $document)
             <tr>
+                <td>
+                    <form action="{{ route('documents.favorite.toggle', $document) }}" method="POST">
+                        @csrf
+                        <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent" title="Favori">
+                            {{ in_array($document->id, $favoriteIds) ? '★' : '☆' }}
+                        </button>
+                    </form>
+                </td>
                 <td>{{ $document->title }}</td>
                 <td>{{ $document->category->name }}</td>
                 <td>{{ $document->user->name }}</td>
                 <td>{{ $document->mime_type }}</td>
                 <td>{{ number_format($document->file_size / 1024, 2) }} KB</td>
+                <td>
+                    <span class="badge {{ $document->is_public ? 'bg-success' : 'bg-secondary' }}">
+                        {{ $document->is_public ? 'Public' : 'Privé' }}
+                    </span>
+                </td>
                 <td>{{ $document->created_at->format('d/m/Y') }}</td>
                 <td>
                     <a href="{{ route('documents.show', $document) }}" class="btn btn-sm btn-info">Voir</a>
