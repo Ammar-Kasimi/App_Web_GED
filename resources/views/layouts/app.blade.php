@@ -128,6 +128,21 @@
         .table-registry tbody tr { transition: background-color 0.12s ease; }
         .table-registry tbody tr:hover { background-color: rgba(47, 111, 94, 0.05); }
         .table-registry td, .table-registry th { border-color: var(--border); }
+        /* Fixed layout for the documents table so long content can't push
+           columns around or make action buttons overlap. */
+        .documents-table { table-layout: fixed; }
+        .documents-table th, .documents-table td {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .documents-table td.wrap-cell { white-space: normal; }
+        .documents-table .actions-cell {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            white-space: normal;
+        }
         .form-control:focus, .form-select:focus {
             border-color: var(--accent);
             box-shadow: 0 0 0 0.2rem rgba(47, 111, 94, 0.15);
@@ -176,7 +191,9 @@
                         <span class="badge bg-danger">{{ $unread }}</span>
                     @endif
                 </a>
-                <span class="stamp stamp-brass me-3">{{ auth()->user()->name }}</span>
+                <a href="{{ route('profile.edit') }}" class="text-decoration-none me-3">
+                    <span class="stamp stamp-brass">{{ auth()->user()->name }}</span>
+                </a>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button class="btn btn-outline-light btn-sm">Déconnexion</button>

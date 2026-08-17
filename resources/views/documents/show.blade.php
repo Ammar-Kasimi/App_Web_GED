@@ -24,7 +24,7 @@
     <tr><th style="width: 200px;">Catégorie</th><td>{{ $document->category->name }}</td></tr>
     <tr><th>Auteur</th><td>{{ $document->user->name }}</td></tr>
     <tr><th>Date d'ajout</th><td>{{ $document->created_at->format('d/m/Y H:i') }}</td></tr>
-    <tr><th>Type de fichier</th><td>{{ $document->mime_type }}</td></tr>
+    <tr><th>Type de fichier</th><td>{{ \App\Support\MimeTypes::label($document->mime_type) }}</td></tr>
     <tr><th>Taille</th><td>{{ number_format($document->file_size / 1024, 2) }} KB</td></tr>
     <tr>
         <th>Visibilité</th>

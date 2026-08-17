@@ -22,7 +22,7 @@
                     <td>{{ $doc->title }}</td>
                     <td>{{ $doc->category->name }}</td>
                     <td>{{ $doc->user->name }}</td>
-                    <td>{{ $doc->mime_type }}</td>
+                    <td>{{ \App\Support\MimeTypes::label($doc->mime_type) }}</td>
                     <td>{{ number_format($doc->file_size / 1024, 2) }} KB</td>
                     <td>{{ $doc->created_at->format('d/m/Y') }}</td>
                 </tr>

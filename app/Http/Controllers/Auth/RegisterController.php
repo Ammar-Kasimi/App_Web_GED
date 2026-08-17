@@ -65,7 +65,9 @@ class RegisterController extends Controller
         'name' => $data['name'],
         'email' => $data['email'],
         'password' => Hash::make($data['password']),
-        'role' => 'user',
+        // The very first account created in the app is automatically an admin,
+        // so there's always at least one admin without needing manual DB edits.
+        'role' => User::count() === 0 ? 'admin' : 'user',
     ]);
     }
 }

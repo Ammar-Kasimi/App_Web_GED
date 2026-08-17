@@ -33,7 +33,7 @@
             <option value="">Tous les types</option>
             @foreach($mimeTypes as $type)
                 <option value="{{ $type }}" @selected(request('mime_type') == $type)>
-                    {{ $type }}
+                    {{ \App\Support\MimeTypes::label($type) }}
                 </option>
             @endforeach
         </select>
@@ -65,7 +65,18 @@
     };
 @endphp
 
-<table class="table table-bordered">
+<table class="table table-bordered documents-table">
+    <colgroup>
+        <col style="width: 3%">
+        <col style="width: 19%">
+        <col style="width: 11%">
+        <col style="width: 11%">
+        <col style="width: 8%">
+        <col style="width: 8%">
+        <col style="width: 9%">
+        <col style="width: 9%">
+        <col style="width: 22%">
+    </colgroup>
     <thead>
         <tr>
             <th></th>
@@ -98,10 +109,12 @@
                         </button>
                     </form>
                 </td>
-                <td>{{ $document->title }}</td>
-                <td>{{ $document->category->name }}</td>
-                <td>{{ $document->user->name }}</td>
-                <td>{{ $document->mime_type }}</td>
+                <td class="wrap-cell" title="{{ $document->title }}">{{ $document->title }}</td>
+                <td title="{{ $document->category->name }}">{{ $document->category->name }}</td>
+                <td title="{{ $document->user->name }}">{{ $document->user->name }}</td>
+                <td>
+                    <span class="badge bg-secondary">{{ \App\Support\MimeTypes::label($document->mime_type) }}</span>
+                </td>
                 <td>{{ number_format($document->file_size / 1024, 2) }} KB</td>
                 <td>
                     <span class="badge {{ $document->is_public ? 'bg-success' : 'bg-secondary' }}">
@@ -109,20 +122,22 @@
                     </span>
                 </td>
                 <td>{{ $document->created_at->format('d/m/Y') }}</td>
-                <td>
-                    <a href="{{ route('documents.show', $document) }}" class="btn btn-sm btn-info">Voir</a>
-                    <a href="{{ route('documents.download', $document) }}" class="btn btn-sm btn-secondary">Télécharger</a>
+                <td class="wrap-cell">
+                    <div class="actions-cell">
+                        <a href="{{ route('documents.show', $document) }}" class="btn btn-sm btn-info">Voir</a>
+                        <a href="{{ route('documents.download', $document) }}" class="btn btn-sm btn-secondary">Télécharger</a>
 
-                    @if(auth()->id() === $document->user_id || auth()->user()->isAdmin())
-                        <a href="{{ route('documents.edit', $document) }}" class="btn btn-sm btn-warning">Modifier</a>
+                        @if(auth()->id() === $document->user_id || auth()->user()->isAdmin())
+                            <a href="{{ route('documents.edit', $document) }}" class="btn btn-sm btn-warning">Modifier</a>
 
-                        <form action="{{ route('documents.destroy', $document) }}" method="POST" class="d-inline"
-                              onsubmit="return confirm('Supprimer ce document ?');">
-                            @csrf
-                            @method('DELETE')
-                            <button class="btn btn-sm btn-danger">Supprimer</button>
-                        </form>
-                    @endif
+                            <form action="{{ route('documents.destroy', $document) }}" method="POST"
+                                  onsubmit="return confirm('Supprimer ce document ?');">
+                                @csrf
+                                @method('DELETE')
+                                <button class="btn btn-sm btn-danger">Supprimer</button>
+                            </form>
+                        @endif
+                    </div>
                 </td>
             </tr>
         @endforeach
